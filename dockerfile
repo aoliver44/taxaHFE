@@ -13,17 +13,18 @@ ENV TAXA_HFE_VERSION=${version}
 # RENV version
 ENV RENV_VERSION=1.1.5
 
-RUN apt-get update \
-    && apt-get install -y libicu74 zlib1g \
-    && apt-get install -y \
-        libz-dev \
-        libxml2-dev \
-        libcurl4-openssl-dev \
-        libssl-dev \
-        libpng-dev \
-        python3 \
-    && apt-get install -y pigz \
-    && rm -rf /var/lib/apt/lists/*
+RUN for i in 1 2 3; do \
+        apt-get update \
+        && apt-get install -y --no-install-recommends \
+            libicu74 zlib1g \
+            libz-dev \
+            libxml2-dev \
+            python3 \
+            pigz \
+        && break \
+        || { echo "Attempt $i failed, retrying..."; sleep 15; }; \
+    done \
+    && rm -rf /var/lib/apt/lists/*   
 
 # install RENV the suggested way: https://rstudio.github.io/renv/articles/docker.html#creating-docker-images-with-renv
 RUN R -e "install.packages('renv', repos = c(CRAN = 'https://cloud.r-project.org'))"
