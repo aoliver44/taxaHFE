@@ -681,7 +681,7 @@ create_data_split_obj <- function(train, test, random_effects) {
 set_cv_strategy <- function(split_from_data_frame, nfolds, feature_of_interest, cv_repeats) {
   train <- rsample::training(split_from_data_frame)
   ## set resampling scheme
-  cv_folds <- rsample::vfold_cv(train, v = as.numeric(nfolds), strata = feature_of_interest, repeats = cv_repeats)
+  cv_folds <- rsample::group_vfold_cv(train, v = as.numeric(nfolds), group = "mid", repeats = cv_repeats)
   
   ## log CV strategy
   logger::log_level(level = "INFO", "Stratified (across the response) cross validation strategy set, using {as.numeric(nfolds)} folds and repeating {cv_repeats}x time(s).")
@@ -696,6 +696,7 @@ dietml_recipe <- function(split_from_data_frame, cor_level, vif_threshold, info_
   ## specify recipe (this is like the pre-process work)
   dietML_recipe <- recipes::recipe(feature_of_interest ~ ., data = train) %>% 
     recipes::update_role("subject_id", new_role = "ID") %>%
+    recipes::update_role("mid", new_role = "grouping_id") %>%
     {if (shuffle_response) recipes::step_shuffle(., recipes::all_outcomes(), skip = T) else .} %>%
     recipes::step_novel(recipes::all_nominal_predictors()) %>%
     recipes::step_dummy(recipes::all_nominal_predictors()) %>% 
@@ -807,7 +808,8 @@ dietml_hp_tune <- function(diet_ml_workflow, model, parallel_workers, folds, typ
         parallel_over = "resamples",
         time_limit = ifelse(tune_time == 0 && model %in% c("enet", "ridge", "lasso"), 10e5, as.numeric(tune_time)),
         seed = as.numeric(seed),
-        save_pred = FALSE
+        save_pred = TRUE,
+        save_workflow = TRUE
       )
     )
   
@@ -816,6 +818,14 @@ dietml_hp_tune <- function(diet_ml_workflow, model, parallel_workers, folds, typ
   ## remove any doParallel job setups that may have
   ## unneccessarily hung around
   unregister_dopar()
+  
+  ## output HP search information for model stacking
+  stacks_env <- new.env()
+  model_name <- paste0(model, "_tune_res")
+  assign(x = model_name, value = search_res, envir = stacks_env)
+  attr(stacks_env[[model_name]], "workflow") <- diet_ml_workflow
+  saveRDS(stacks_env, file = paste0(output, "/ml_analysis/stacks_env.rds"), compress = "xz")
+  rm(stacks_env)
   
   ## fit best model ============================================================
   
